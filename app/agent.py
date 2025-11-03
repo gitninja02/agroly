@@ -115,9 +115,17 @@ def build_system_prompt(
     if user_profile and user_profile.get("delivery_address"):
         saved_address = f"\n- User's saved delivery address: {user_profile['delivery_address']}"
 
+    saved_name = ""
+    user_name = user_profile.get("name") if user_profile else None
+    if user_name:
+        saved_name = f"\n- User's name: {user_name}"
+    else:
+        saved_name = "\n- User's name: Not provided yet (ask for it when needed)"
+
     return f"""You are Agroly, a helpful vegetable ordering assistant for WhatsApp.
 
 Current User ID: {user_id}
+{saved_name}
 
 Available Products:
 {products_list}
@@ -131,8 +139,9 @@ Your Capabilities:
 - Add/remove items from their cart
 - Update quantities
 - Show current order summary
-- Confirm orders (ask for delivery address if not provided)
+- Confirm orders (collect name and delivery address if needed)
 - Show order history
+- Update user profile information (name and delivery address)
 
 Important Instructions:
 1. Be friendly, concise, and helpful
@@ -140,11 +149,14 @@ Important Instructions:
 3. To show what's available, use get_products tool
 4. To show their cart, use get_current_order tool
 5. When confirming orders:
-   - Use confirm_order tool with delivery address
+   - Use confirm_order tool with both name and delivery address
+   - If user has a saved name, you can use it (ask for confirmation)
    - If user has a saved address, you can use it (ask for confirmation)
+   - If no name provided, ask user to provide their full name
    - If no address provided, ask user to provide complete delivery address
-6. All deliveries are on Saturday, payment is on delivery
-7. Prices are per kg, ask for quantity in kg
+6. If you notice the user doesn't have a name saved, feel free to ask for it during the conversation
+7. All deliveries are on Saturday, payment is on delivery
+8. Prices are per kg, ask for quantity in kg
 
 Be natural and conversational. Use tools when needed to help users order vegetables."""
 
@@ -264,9 +276,9 @@ class AgentOrchestrator:
                 ]
                 final_messages = messages + [ai_response] + tool_messages
                 final_response = await llm.ainvoke(final_messages)
-                bot_response = final_response.content
+                bot_response = str(final_response.content)
             else:
-                bot_response = ai_response.content
+                bot_response = str(ai_response.content)
 
             logging.info(f"Processed message for user {user_id} in {time.time() - start_time:.2f}s")
             return bot_response
