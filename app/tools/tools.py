@@ -78,7 +78,7 @@ Requirements:
 
         prompt = format_prompts.get(format_type, "Format this data: {data}")
         response = await llm.ainvoke(prompt.format(data=str(data)))
-        return response.content
+        return str(response.content)
 
     except Exception as e:
         logging.error(f"Error formatting with LLM: {e}", exc_info=True)

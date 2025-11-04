@@ -1,3 +1,5 @@
+from typing import Any
+
 import httpx
 
 from app.config import get_settings
@@ -323,10 +325,13 @@ class ChatwootService:
             response = await self.client.get(url)
             response.raise_for_status()
 
-            response_data = response.json()
-            logging.info(f"Chatwoot API response keys: {list(response_data.keys())}")
+            response_data: list[dict[str, Any]] = response.json()
+            logging.info(
+                f"Chatwoot API response: {'list response with ' + str(len(response_data)) + ' items' if isinstance(response_data, list) else 'dict response'}"
+            )
 
             return response_data
 
         except httpx.HTTPError as e:
             logging.error(f"Failed to get conversation messages: {e}")
+            raise

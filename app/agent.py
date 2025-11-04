@@ -264,9 +264,9 @@ class AgentOrchestrator:
                 ]
                 final_messages = messages + [ai_response] + tool_messages
                 final_response = await llm.ainvoke(final_messages)
-                bot_response = final_response.content
+                bot_response = str(final_response.content)
             else:
-                bot_response = ai_response.content
+                bot_response = str(ai_response.content)
 
             logging.info(f"Processed message for user {user_id} in {time.time() - start_time:.2f}s")
             return bot_response

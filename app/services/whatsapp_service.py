@@ -80,7 +80,7 @@ class WhatsAppService:
             response = await self.client.post(self.base_url, json=payload)
 
             response.raise_for_status()
-            response_data = response.json()
+            response_data: dict[str, Any] = response.json()
 
             logging.debug(f"Successfully marked message {message_id} as read")
             return response_data
