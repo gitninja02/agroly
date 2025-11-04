@@ -16,9 +16,9 @@ from pydantic import ValidationError
 from app.agent import AgentOrchestrator
 from app.config import get_settings
 from app.config.database import close_db, get_db_session, init_db
+from app.debounce_during_processing import cleanup_coalescing_service, queue_or_coalesce
 from app.schemas.chatwoot import ChatwootWebhookPayload, MessageType
 from app.services.chatwoot_service import ChatwootService
-from app.tasks.message_processor import process_chatwoot_message
 
 # Configure logging
 logging.basicConfig(
@@ -84,6 +84,10 @@ async def lifespan(app: FastAPI):
     logger.info("Shutting down application...")
 
     try:
+        # Close coalescing service
+        await cleanup_coalescing_service()
+        logger.info("Message coalescing service cleaned up")
+
         # Close Chatwoot service
         if chatwoot_service:
             await chatwoot_service.close()
@@ -197,7 +201,7 @@ async def chatwoot_webhook_handler(request: Request):
                 content={"status": "ok", "message": "No message content"},
             )
 
-        logger.info(f"Queueing message from {phone_number} for background processing...")
+        logger.info(f"Processing message from {phone_number} with coalescing...")
 
         task_payload = {
             "conversation_id": conversation_id,
@@ -207,22 +211,26 @@ async def chatwoot_webhook_handler(request: Request):
         }
 
         try:
-            task = process_chatwoot_message.delay(task_payload)
-            logger.info(f"Message queued successfully. Task ID: {task.id}")
+            # Use the coalescing mechanism instead of direct Celery task dispatch
+            result = await queue_or_coalesce(phone_number, task_payload)
+
+            logger.info(f"Message coalescing result: {result}")
 
             return JSONResponse(
                 status_code=202,  # Accepted
                 content={
-                    "status": "queued",
-                    "message": "Message queued for processing",
-                    "task_id": task.id,
+                    "status": result["status"],
+                    "message": result["message"],
+                    "phone_number": phone_number,
+                    # Include task_id if available (for fallback cases)
+                    **({"task_id": result["task_id"]} if "task_id" in result else {}),
                 },
             )
         except Exception as e:
-            logger.error(f"Error queueing message: {e}", exc_info=True)
+            logger.error(f"Error in message coalescing: {e}", exc_info=True)
             return JSONResponse(
                 status_code=200,
-                content={"status": "error", "message": "Failed to queue message"},
+                content={"status": "error", "message": "Failed to process message"},
             )
 
     except Exception as e:
