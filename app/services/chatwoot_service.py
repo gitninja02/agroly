@@ -1,3 +1,5 @@
+from typing import Any
+
 import httpx
 
 from app.config import get_settings
@@ -304,7 +306,7 @@ class ChatwootService:
             logging.error(f"Failed to get or create conversation: {e}")
             raise
 
-    async def list_conversation_messages(self, conversation_id: str) -> list[dict]:
+    async def list_conversation_messages(self, conversation_id: str) -> dict[str, Any]:
         """
         List all messages for a given Chatwoot conversation.
 
@@ -312,7 +314,7 @@ class ChatwootService:
             conversation_id (str): Chatwoot conversation ID
 
         Returns:
-            list[dict]: List of messages in the conversation
+            dict[str, Any]: Chatwoot API response containing messages
 
         Raises:
             httpx.HTTPError: If API request fails
@@ -323,10 +325,11 @@ class ChatwootService:
             response = await self.client.get(url)
             response.raise_for_status()
 
-            response_data = response.json()
+            response_data: dict[str, Any] = response.json()
             logging.info(f"Chatwoot API response keys: {list(response_data.keys())}")
 
             return response_data
 
         except httpx.HTTPError as e:
             logging.error(f"Failed to get conversation messages: {e}")
+            raise

@@ -71,7 +71,7 @@ class Message(BaseModel):
     external_source_ids: dict[str, Any] = {}
     additional_attributes: dict[str, Any] = {}
     processed_message_content: str | None = None
-    sentiment: MessageSentiment = {}
+    sentiment: MessageSentiment | None = None
     conversation: MessageConversation | None = None
     sender: Sender | None = None
 

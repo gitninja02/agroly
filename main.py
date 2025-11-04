@@ -176,13 +176,6 @@ async def chatwoot_webhook_handler(request: Request):
                 content={"status": "ok", "message": "Not an incoming message"},
             )
 
-        if webhook.private:
-            logger.info("Ignoring private message")
-            return JSONResponse(
-                status_code=200,
-                content={"status": "ok", "message": "Private message ignored"},
-            )
-
         conversation_id = webhook.conversation.id
         message_content = webhook.content
 

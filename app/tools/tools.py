@@ -78,7 +78,7 @@ Requirements:
 
         prompt = format_prompts.get(format_type, "Format this data: {data}")
         response = await llm.ainvoke(prompt.format(data=str(data)))
-        return response.content
+        return str(response.content)
 
     except Exception as e:
         logging.error(f"Error formatting with LLM: {e}", exc_info=True)
@@ -289,8 +289,19 @@ async def get_current_order(user_id: int) -> str:
 
 
 @tool
-async def confirm_order(user_id: int, delivery_address: str | None = None) -> str:
-    """Confirm order and save to database using cart data from DB."""
+async def confirm_order(
+    user_id: int, delivery_address: str | None = None, name: str | None = None
+) -> str:
+    """Confirm order and save to database using cart data from DB.
+
+    Args:
+        user_id: The user's ID
+        delivery_address: Complete delivery address (required if not saved)
+        name: User's full name (required if not saved)
+
+    Note: Both name and delivery address are required to confirm an order.
+    If either is missing and not saved in the user profile, the user will be prompted to provide them.
+    """
     try:
         db_service = get_db_service()
 
@@ -302,23 +313,34 @@ async def confirm_order(user_id: int, delivery_address: str | None = None) -> st
             return "User not found."
 
         cart_items = await db_service.get_cart_items(user_id=user_id)
-
         if not cart_items:
             logging.warning(f"No cart items found for user {user_id}")
             return "Your cart is empty. Please add items before confirming your order."
 
+        # Handle missing or new name
+        final_name = name or user.name
+        if not final_name:
+            return "I need your full name to complete the order. Could you please share your name with me?"
+
+        # Handle missing or new delivery address
         final_address = delivery_address or user.delivery_address
         if not final_address:
-            return "Please provide a delivery address to confirm your order. You can share your complete address with street name, house number, and any landmarks."
+            return "I need a delivery address to complete your order. Please share your complete address with street name, house number, and any landmarks."
 
-        if delivery_address and delivery_address != user.delivery_address:
-            await db_service.update_user_profile(user_id=user_id, delivery_address=delivery_address)
-            logging.info(f"Updated delivery address for user {user_id}")
+        # Update name/address in DB if new
+        if (name and name != user.name) or (
+            delivery_address and delivery_address != user.delivery_address
+        ):
+            await db_service.update_user_profile(
+                user_id=user_id,
+                name=name if name else user.name,
+                delivery_address=delivery_address if delivery_address else user.delivery_address,
+            )
+            logging.info(f"Updated profile for user {user_id}: name/address changed")
 
         # Prepare items for order creation from cart
         items = []
         total_amount = Decimal("0")
-
         for cart_item in cart_items:
             product = cart_item.product
             subtotal = cart_item.quantity * product.price_per_kg
@@ -358,6 +380,7 @@ async def confirm_order(user_id: int, delivery_address: str | None = None) -> st
             "total_amount": order.total_amount,
             "delivery_date": delivery_date.strftime("%A, %B %d, %Y"),
             "delivery_address": final_address,
+            "customer_name": final_name,
             "items": items,
             "payment_method": "Pay on Delivery",
         }
@@ -410,7 +433,16 @@ async def get_order_history(user_id: int, limit: int = 5) -> str:
 async def update_user_profile(
     user_id: int, name: str | None = None, delivery_address: str | None = None
 ) -> str:
-    """Update user profile information."""
+    """Update user profile information like name and delivery address.
+
+    Use this tool to save the user's name and/or delivery address when they provide it
+    during the conversation. This makes future orders more convenient.
+
+    Args:
+        user_id: The user's ID
+        name: User's full name (optional)
+        delivery_address: Complete delivery address (optional)
+    """
     if not name and not delivery_address:
         return "Please provide at least one field to update."
 
