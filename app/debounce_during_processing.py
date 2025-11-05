@@ -37,6 +37,7 @@ class MessageCoalescingService:
         self.redis_client = redis.from_url(settings.redis.url, decode_responses=True)
 
         # Configuration
+        self.buffer_delay = 5  # 5 seconds buffer to collect multiple messages
         self.pending_buffer_ttl = 300  # 5 minutes
         self.processing_lock_ttl = 600  # 10 minutes safety lock
         self.llm_task_timeout = 300  # 5 minutes max wait for LLM completion
@@ -86,6 +87,7 @@ class MessageCoalescingService:
     async def _process_coalesced(self, phone_number: str) -> None:
         """
         Process all pending messages for a user in a coalesced manner.
+        Waits 5 seconds to collect multiple messages before processing.
         Waits until each LLM task returns before fetching new buffered messages.
         Logs the LLM response for observability (if enabled).
         """
@@ -94,6 +96,11 @@ class MessageCoalescingService:
 
         try:
             while True:
+                logger.info(
+                    f"Buffering messages for {phone_number} for {self.buffer_delay} seconds..."
+                )
+                await asyncio.sleep(self.buffer_delay)
+
                 messages = await self._read_and_clear_pending(pending_key)
                 if not messages:
                     break

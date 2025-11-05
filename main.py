@@ -216,11 +216,19 @@ async def chatwoot_webhook_handler(request: Request):
 
             logger.info(f"Message coalescing result: {result}")
 
+            # Create a descriptive message based on status
+            status_messages = {
+                "processing_started": "Message processing started",
+                "buffered": "Message buffered for coalescing",
+                "fallback_queued": "Message queued for processing",
+            }
+            message = status_messages.get(result["status"], "Message received")
+
             return JSONResponse(
                 status_code=202,  # Accepted
                 content={
                     "status": result["status"],
-                    "message": result["message"],
+                    "message": message,
                     "phone_number": phone_number,
                     # Include task_id if available (for fallback cases)
                     **({"task_id": result["task_id"]} if "task_id" in result else {}),
