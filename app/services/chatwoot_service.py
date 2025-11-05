@@ -306,7 +306,7 @@ class ChatwootService:
             logging.error(f"Failed to get or create conversation: {e}")
             raise
 
-    async def list_conversation_messages(self, conversation_id: str) -> dict[str, Any]:
+    async def list_conversation_messages(self, conversation_id: str) -> list[dict]:
         """
         List all messages for a given Chatwoot conversation.
 
@@ -314,7 +314,7 @@ class ChatwootService:
             conversation_id (str): Chatwoot conversation ID
 
         Returns:
-            dict[str, Any]: Chatwoot API response containing messages
+            list[dict]: List of messages in the conversation
 
         Raises:
             httpx.HTTPError: If API request fails
@@ -325,8 +325,10 @@ class ChatwootService:
             response = await self.client.get(url)
             response.raise_for_status()
 
-            response_data: dict[str, Any] = response.json()
-            logging.info(f"Chatwoot API response keys: {list(response_data.keys())}")
+            response_data: list[dict[str, Any]] = response.json()
+            logging.info(
+                f"Chatwoot API response: {'list response with ' + str(len(response_data)) + ' items' if isinstance(response_data, list) else 'dict response'}"
+            )
 
             return response_data
 

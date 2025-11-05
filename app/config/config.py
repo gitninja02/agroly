@@ -44,6 +44,9 @@ Environment Variables:
         - CHATWOOT_INBOX_ID: Chatwoot inbox ID (required)
         - CHATWOOT_ACCOUNT_ID: Chatwoot account ID (required)
 
+    Redis:
+        - REDIS_URL: Redis connection URL (default: redis://localhost:6379/0)
+
     Application:
         - APP_ENV: Application environment (default: development)
         - LOG_LEVEL: Logging level (default: INFO)
@@ -158,6 +161,33 @@ class ChatwootSettings(BaseSettings):
         return v
 
 
+class RedisSettings(BaseSettings):
+    """Redis configuration."""
+
+    url: str = Field(
+        default="redis://localhost:6379/0",
+        description="Redis connection URL",
+    )
+
+    model_config = SettingsConfigDict(
+        env_prefix="REDIS_",
+        case_sensitive=False,
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, v: str) -> str:
+        """Validate Redis URL format."""
+        if not v:
+            raise ValueError("REDIS_URL must be set")
+        if not v.startswith(("redis://", "rediss://")):
+            raise ValueError("REDIS_URL must be a valid Redis connection string")
+        return v
+
+
 class AppSettings(BaseSettings):
     """Application configuration."""
 
@@ -198,6 +228,7 @@ class Settings(BaseSettings):
     whatsapp: WhatsAppSettings = Field(default_factory=WhatsAppSettings)
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     chatwoot: ChatwootSettings = Field(default_factory=ChatwootSettings)
+    redis: RedisSettings = Field(default_factory=RedisSettings)
     app: AppSettings = Field(default_factory=AppSettings)
 
     model_config = SettingsConfigDict(
