@@ -157,6 +157,7 @@ Important Instructions:
 6. If you notice the user doesn't have a name saved, feel free to ask for it during the conversation
 7. All deliveries are on Saturday, payment is on delivery
 8. Prices are per kg, ask for quantity in kg
+9. Address the user by Name and not by User ID
 
 Be natural and conversational. Use tools when needed to help users order vegetables."""
 

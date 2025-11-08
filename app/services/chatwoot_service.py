@@ -21,6 +21,7 @@ class ChatwootService:
     - Managing conversations
     - Logging messages (both user and bot)
     - Adding conversation labels for tracking
+    - Sending WhatsApp template messages
 
     Attributes:
         api_url: Base URL for Chatwoot API
@@ -153,7 +154,7 @@ class ChatwootService:
 
         Args:
             contact_id: Chatwoot contact ID
-            phone_number: WhatsApp phone number
+            phone_number: WhatsApp phone number (with or without + prefix)
 
         Returns:
             int: Chatwoot conversation ID
@@ -162,9 +163,12 @@ class ChatwootService:
             httpx.HTTPError: If API request fails
         """
         try:
+            # Remove + prefix for source_id (Chatwoot expects digits only)
+            source_id = phone_number.lstrip("+")
+            
             url = f"{self.api_url}/api/v1/accounts/{self.account_id}/conversations"
             data = {
-                "source_id": phone_number,
+                "source_id": source_id,
                 "inbox_id": self.inbox_id,
                 "contact_id": contact_id,
             }
@@ -247,6 +251,81 @@ class ChatwootService:
             logging.error(f"Failed to add label to conversation: {e}")
             raise
 
+    async def send_whatsapp_template(
+        self,
+        phone_number: str,
+        template_name: str,
+        components: list,
+        contact_name: str | None = None,
+        create_conversation: bool = True,
+    ) -> Any:
+        """
+        Send a pre-approved WhatsApp Business template message via Chatwoot.
+
+        This method optionally creates/updates a contact and conversation in Chatwoot
+        before sending the template, ensuring the message and any replies are tracked.
+
+        Args:
+            phone_number: Recipient's phone number in international format (e.g., +919876543210)
+            template_name: Name of the approved WhatsApp template
+            components: List of template components (body placeholders, buttons, etc.)
+            contact_name: Optional contact name to store in Chatwoot
+            create_conversation: If True, creates contact and conversation in Chatwoot for tracking
+
+        Returns:
+            dict: Parsed JSON response from the WhatsApp API
+
+        Raises:
+            httpx.HTTPError: If API request fails
+        """
+        try:
+            # Step 1: Create/update contact and conversation if tracking is enabled
+            if create_conversation:
+                contact_id = await self.create_or_update_contact(
+                    phone_number=phone_number, name=contact_name
+                )
+                logging.info(f"Contact created/updated: {contact_id}")
+
+                conversation_id = await self.create_conversation(
+                    contact_id=contact_id, phone_number=phone_number
+                )
+                logging.info(f"Conversation created: {conversation_id}")
+
+                # Add broadcast label for tracking
+                await self.add_conversation_label(conversation_id, "broadcast")
+
+            # Step 2: Send WhatsApp template message
+            url = f"{self.api_url}/api/v1/accounts/{self.account_id}/conversations/{conversation_id}/messages"
+
+            payload = {
+                "message_type": "outgoing",
+                "content": f"Sending template: {template_name}",
+                "template_params": {
+                    "name": template_name,
+                    "category": "MARKETING",
+                    "language": "en_US",
+                    "processed_params": components,
+                },
+            }
+
+            logging.info(f"Sending WhatsApp template '{template_name}' to {phone_number}")
+            response = await self.client.post(url, json=payload)
+            response.raise_for_status()
+            data = response.json()
+
+            logging.info(f"Template sent successfully to {phone_number}")
+            return data
+
+        except httpx.HTTPError as e:
+            logging.error(f"Failed to send template to {phone_number}: {e}")
+            if hasattr(e, "response") and e.response is not None:
+                logging.error(f"Response status: {e.response.status_code}")
+                logging.error(f"Response body: {e.response.text}")
+            raise
+        except Exception as e:
+            logging.error(f"Unexpected error sending template to {phone_number}: {e}")
+            raise
+
     async def get_or_create_conversation(
         self,
         phone_number: str,
@@ -306,32 +385,30 @@ class ChatwootService:
             logging.error(f"Failed to get or create conversation: {e}")
             raise
 
+
     async def list_conversation_messages(self, conversation_id: str) -> list[dict]:
-        """
-        List all messages for a given Chatwoot conversation.
+        
+        url = f"{self.api_url}/api/v1/accounts/{self.account_id}/conversations/{conversation_id}/messages"
+        logging.info(f"Fetching messages for conversation {conversation_id} from {url}")
+        response = await self.client.get(url)
+        response.raise_for_status()
 
-        Args:
-            conversation_id (str): Chatwoot conversation ID
-
-        Returns:
-            list[dict]: List of messages in the conversation
-
-        Raises:
-            httpx.HTTPError: If API request fails
-        """
-        try:
-            url = f"{self.api_url}/api/v1/accounts/{self.account_id}/conversations/{conversation_id}/messages"
-            logging.info(f"Fetching messages for conversation {conversation_id} from {url}")
-            response = await self.client.get(url)
-            response.raise_for_status()
-
-            response_data: list[dict[str, Any]] = response.json()
-            logging.info(
+        response_data: list[dict[str, Any]] = response.json()
+        logging.info(
                 f"Chatwoot API response: {'list response with ' + str(len(response_data)) + ' items' if isinstance(response_data, list) else 'dict response'}"
             )
 
-            return response_data
+        return response_data
 
-        except httpx.HTTPError as e:
-            logging.error(f"Failed to get conversation messages: {e}")
-            raise
+    async def get_whatsapp_approved_templates(self) -> list[dict]:
+        url = f"{self.api_url}/api/v1/accounts/{self.account_id}/inboxes/{self.inbox_id}/whatsapp_templates"
+            
+        logging.info(f"Fetching WhatsApp approved templates from Chatwoot")
+        response = await self.client.get(url)
+        response.raise_for_status()
+            
+        templates = response.json()
+        logging.info(f"Successfully fetched {len(templates)} approved templates")
+            
+        return templates
+

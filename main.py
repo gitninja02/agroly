@@ -155,6 +155,7 @@ async def chatwoot_webhook_handler(request: Request):
         # Parse request body
         body = await request.json()
         logger.info("Received Chatwoot webhook request")
+        logger.info(f"Full webhook payload: {body}")
         logger.debug(f"Chatwoot webhook payload: {body}")
 
         # Validate webhook payload
@@ -173,8 +174,10 @@ async def chatwoot_webhook_handler(request: Request):
             or (isinstance(webhook.message_type, int) and webhook.message_type == 0)
         )
 
-        if not is_incoming:
-            logger.info(f"Ignoring non-incoming message type: {webhook.message_type}")
+        # Process incoming messages OR private messages (which can be from agents/users)
+        # Private messages should be processed regardless of message_type
+        if not is_incoming and not webhook.private:
+            logger.info(f"Ignoring non-incoming message type: {webhook.message_type}, private: {webhook.private}")
             return JSONResponse(
                 status_code=200,
                 content={"status": "ok", "message": "Not an incoming message"},
@@ -183,12 +186,20 @@ async def chatwoot_webhook_handler(request: Request):
         conversation_id = webhook.conversation.id
         message_content = webhook.content
 
-        phone_number = webhook.sender.phone_number
+        # For private messages, the sender is the agent/user, not the contact
+        # Get the actual contact's phone number from conversation.meta.sender
+        if webhook.private and webhook.conversation.meta and webhook.conversation.meta.sender:
+            phone_number = webhook.conversation.meta.sender.phone_number
+            sender_name = webhook.conversation.meta.sender.name
+        else:
+            phone_number = webhook.sender.phone_number
+            sender_name = webhook.sender.name
+        
         if not phone_number:
             phone_number = webhook.sender.identifier or webhook.source_id
 
         if not phone_number:
-            logger.warning("No phone number found in webhook")
+            logger.warning(f"No phone number found in webhook. Sender: {webhook.sender}, source_id: {webhook.source_id}")
             return JSONResponse(
                 status_code=200,
                 content={"status": "error", "message": "No phone number found"},
@@ -207,7 +218,7 @@ async def chatwoot_webhook_handler(request: Request):
             "conversation_id": conversation_id,
             "phone_number": phone_number,
             "message_content": message_content,
-            "sender_name": webhook.sender.name,
+            "sender_name": sender_name,
         }
 
         try:
