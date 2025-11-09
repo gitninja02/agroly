@@ -37,7 +37,7 @@ class MessageCoalescingService:
         self.redis_client = redis.from_url(settings.redis.url, decode_responses=True)
 
         # Configuration
-        self.buffer_delay = 5  # 5 seconds buffer to collect multiple messages
+        self.buffer_delay = 2  # 5 seconds buffer to collect multiple messages
         self.pending_buffer_ttl = 300  # 5 minutes
         self.processing_lock_ttl = 600  # 10 minutes safety lock
         self.llm_task_timeout = 300  # 5 minutes max wait for LLM completion
