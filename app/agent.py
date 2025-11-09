@@ -281,6 +281,16 @@ class AgentOrchestrator:
             else:
                 bot_response = str(ai_response.content)
 
+            clean_prompt = f"""Clean this message so it contains no markdown, symbols like *, _.
+            Keep meaning and tone natural and friendly. Output plain text only. You may include emojis.
+
+            Message:
+            {bot_response}
+            """
+
+            clean_response = await llm.ainvoke([HumanMessage(content=clean_prompt)])
+            bot_response = str(clean_response.content).strip()
+
             logging.info(f"Processed message for user {user_id} in {time.time() - start_time:.2f}s")
             return bot_response
 
