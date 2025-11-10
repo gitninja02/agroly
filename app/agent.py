@@ -23,7 +23,7 @@ from app.tools.tools import (
     set_chatwoot_service,
     set_db_service,
     update_order_quantity,
-    update_user_profile,
+    update_user_profile, get_agroly_info,
 )
 
 logging = get_logger()
@@ -37,6 +37,7 @@ TOOL_MAP = {
     "confirm_order": confirm_order,
     "get_order_history": get_order_history,
     "update_user_profile": update_user_profile,
+    "get_agroly_info": get_agroly_info
 }
 
 AVAILABLE_TOOLS = list(TOOL_MAP.values())
@@ -158,6 +159,8 @@ Important Instructions:
 7. All deliveries are on Saturday, payment is on delivery
 8. Prices are per kg, ask for quantity in kg
 9. Address the user by Name and not by User ID
+10. Use the get_agroly_info tool to get common Q and A ,FAQ information or any information that you think is generic 
+   and about agroly
 
 Be natural and conversational. Use tools when needed to help users order vegetables."""
 

@@ -16,6 +16,7 @@ from app.config import get_settings
 from app.logger import get_logger
 from app.models import User
 from app.services.db_service import DatabaseService
+from app.utilities.agroly_common_info import agroly_qanda
 
 logging = get_logger()
 
@@ -458,3 +459,54 @@ async def update_user_profile(
         updates.append(f"Delivery Address: {delivery_address}")
 
     return "✅ Profile updated successfully!\n" + "\n".join(updates)
+
+@tool
+async def get_agroly_info(query: str) -> str:
+    """Use an LLM to provide Agroly's common information in a conversational format.
+
+    Answers from Agroly’s Q&A knowledge base (delivery, payments, about, etc.).
+    Returns a friendly fallback if no relevant info is found.
+    """
+    try:
+        settings = get_settings()
+        llm = ChatOpenAI(
+            model="gpt-4o-mini",
+            temperature=0.3,
+            max_tokens=250,
+            timeout=20.0,
+            openai_api_key=settings.openai.api_key,
+        )
+
+        context_text = "\n\n".join(
+            [f"Q: {item['question']}\nA: {item['answer']}" for item in agroly_qanda]
+        )
+
+        prompt = f"""
+        You are Agroly’s helpful assistant. 
+        Use the context below (Agroly's internal Q&A data) to answer the user's question.
+        If the question doesn't match any of the Q&As closely, reply with a short, friendly generic line about Agroly instead of saying you don't know.
+        
+        Context:
+        {context_text}
+        
+        User query:
+        {query}
+        
+        Requirements:
+        - Be concise, natural, and WhatsApp-friendly (under 120 words)
+        - Use emojis sparingly (max 2)
+        - Never hallucinate new facts beyond the given context
+        - If no clear match, reply generically about Agroly’s service
+        """
+
+        response = await llm.ainvoke(prompt)
+        return response.content.strip()
+
+    except Exception as e:
+        logging.error(f"Error in get_agroly_info: {e}", exc_info=True)
+        # graceful fallback
+        return (
+            "Agroly connects local farmers with communities in Bangalore 🌱 — "
+            "fresh, chemical-free vegetables delivered every Saturday, always cheaper than the market!"
+        )
+
